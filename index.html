@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assault</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14275a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Assault">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" aria-label="Game field"></canvas>
+  <div id="ui">
+    <div id="safe-probe" aria-hidden="true"></div>
+
+    <div id="hud" hidden>
+      <button id="btn-pause" class="round" aria-label="Pause">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><rect x="5" y="4" width="5" height="16" rx="2" fill="#fff"/><rect x="14" y="4" width="5" height="16" rx="2" fill="#fff"/></svg>
+      </button>
+      <div class="progress">
+        <div class="progress-labels"><span id="hud-level">LEVEL 1</span><span class="gold">BOSS</span></div>
+        <div class="bar"><div id="hud-bar"></div></div>
+      </div>
+      <div class="pill"><span class="coin" aria-hidden="true"></span><span id="hud-coins">0</span></div>
+    </div>
+
+    <div id="hint" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#14275a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>
+      <span>Drag to move</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#14275a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5l7 7-7 7"/></svg>
+    </div>
+
+    <section id="title" class="screen" hidden>
+      <div class="toprow">
+        <div class="pill big"><span class="coin" aria-hidden="true"></span><span id="title-coins">0</span></div>
+        <button id="btn-sound" class="round" aria-label="Sound" aria-pressed="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#fff"/><path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="mute" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+        </button>
+      </div>
+      <h1 class="logo">ASSAULT</h1>
+      <p class="tagline">Grow your squad. Hold the wall!</p>
+      <div class="sheet">
+        <div class="gold caps" id="title-level">LEVEL 1</div>
+        <button id="btn-play" class="cta">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="30" height="30"><path d="M6 3.5v17l14-8.5z" fill="#14275a" stroke="#14275a" stroke-width="2" stroke-linejoin="round"/></svg>
+          PLAY
+        </button>
+        <div class="two">
+          <button id="btn-upgrades" class="second">Upgrades</button>
+          <button id="btn-levels" class="second">Levels</button>
+        </div>
+        <div class="muted" id="title-best">Best: Level 1</div>
+      </div>
+    </section>
+
+    <section id="pause" class="screen dim" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <button id="btn-resume" class="cta small">RESUME</button>
+        <button id="btn-restart" class="second">Start level again</button>
+        <button id="btn-quit" class="second">Back to home</button>
+      </div>
+    </section>
+
+    <section id="failed" class="screen dim" hidden>
+      <div class="card">
+        <h2>So close!</h2>
+        <p>The Gloops got over the wall. Grab more soldiers at the gates and try again.</p>
+        <button id="btn-retry" class="cta small">TRY AGAIN</button>
+        <button id="btn-failed-home" class="second">Back to home</button>
+      </div>
+    </section>
+
+    <section id="cleared" class="screen solid" hidden>
+      <div class="gold caps" id="cleared-level">LEVEL 1</div>
+      <h1 class="big-title">CLEARED!</h1>
+      <div class="stars" id="cleared-stars" role="img" aria-label="Stars"></div>
+      <div class="stats">
+        <div><span>Squad at the finish</span><b id="stat-squad">0</b></div>
+        <div><span>Gloops popped</span><b id="stat-kills">0</b></div>
+        <div><span>Coins earned</span><b id="stat-coins">+0</b></div>
+      </div>
+      <div id="reward-block">
+        <h2 class="caps">PICK A REWARD</h2>
+        <div class="rewards">
+          <button class="reward" data-reward="fire" aria-pressed="true"><b>+10%</b><span>Fire rate</span></button>
+          <button class="reward" data-reward="start" aria-pressed="false"><b>+1</b><span>Starting soldier</span></button>
+          <button class="reward" data-reward="wall" aria-pressed="false"><b>+1</b><span>Wall heart</span></button>
+        </div>
+      </div>
+      <button id="btn-next" class="cta">NEXT LEVEL</button>
+      <button id="btn-cleared-home" class="link">Back to home</button>
+    </section>
+
+    <section id="upgrades" class="screen solid" hidden>
+      <div class="toprow">
+        <button class="round back" data-back aria-label="Back">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="pill big light"><span class="coin" aria-hidden="true"></span><span id="up-coins">0</span></div>
+      </div>
+      <h1 class="big-title smaller">Upgrades</h1>
+      <div id="up-list" class="list"></div>
+    </section>
+
+    <section id="levels" class="screen solid" hidden>
+      <div class="toprow">
+        <button class="round back" data-back aria-label="Back">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>
+        </button>
+      </div>
+      <h1 class="big-title smaller">Levels</h1>
+      <div id="level-grid" class="grid"></div>
+    </section>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
