@@ -645,7 +645,7 @@ function drawPlay() {
 // The picture behind the title screen: a little wedge of astronauts facing a row of aliens.
 function drawMenu(time) {
   drawGround(time * 20);
-  const top = 262 + safeT;
+  const top = 278 + safeT;
   [[95, 0], [145, 0], [195, 0], [245, 0], [295, 0], [120, 38], [170, 38], [220, 38], [270, 38]].forEach(([x, y], i) =>
     sprite('gloop', PX(x, top + y), top + y, 44 * S(top + y), 1 + Math.sin(time * 4 + i) * 0.06));
   const base = Math.min(H - 420, top + 150);

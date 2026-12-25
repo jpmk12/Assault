@@ -1,4 +1,4 @@
-# Assault
+# Space Assault
 
 A one-finger squad shooter for kids. You start as a single soldier, steer through
 gates to grow your squad and power up its gun, and stop the Gloops before they
