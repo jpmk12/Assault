@@ -10,12 +10,21 @@ const BULLET_SPEED = 640;
 const MAX_DRAWN = 120;         // soldiers drawn on screen; the badge shows the real count
 const FONT = '"Baloo 2", ui-rounded, system-ui, sans-serif';
 
+// hp is a multiple of the level's toughness; homing is how hard it steers at the crew;
+// bite is crew lost when it gets through; wall is hearts lost if it reaches the base.
 const ENEMY = {
-  gloop: { sprite: 'gloop', w: 40, r: 14, speed: 55, hp: 1, homing: 22, coin: 1, bite: 1, wall: 1 },
-  zippy: { sprite: 'zippy', w: 30, r: 10, speed: 105, hp: 0.5, homing: 0, coin: 1, bite: 1, wall: 1 },
+  gloop: { sprite: 'gloop', w: 40, r: 14, speed: 60, hp: 0.36, homing: 22, coin: 0.25, bite: 1, wall: 1 },
+  zippy: { sprite: 'zippy', w: 30, r: 10, speed: 105, hp: 0.25, homing: 0, coin: 0.25, bite: 1, wall: 1 },
+  mite: { sprite: 'mite', w: 22, r: 8, speed: 86, hp: 0.15, homing: 70, coin: 0.1, bite: 1, wall: 0 },
+  splitter: { sprite: 'splitter', w: 52, r: 18, speed: 44, hp: 3, homing: 16, coin: 1, bite: 2, wall: 1 },
+  splitling: { sprite: 'splitling', w: 28, r: 10, speed: 78, hp: 0.4, homing: 30, coin: 0.15, bite: 1, wall: 1 },
+  bomber: { sprite: 'bomber', w: 46, r: 16, speed: 50, hp: 2, homing: 26, coin: 1, bite: 0, wall: 1 },
   brute: { sprite: 'brute', w: 78, r: 27, speed: 34, hp: 14, homing: 12, coin: 5, bite: 3, wall: 1 },
   king: { sprite: 'king', w: 160, r: 56, speed: 16, hp: 0, homing: 10, coin: 50, bite: 6, wall: 99 },
 };
+const SMALL = { gloop: 1, zippy: 1, mite: 1, splitling: 1 };   // pop on touching the crew, costing one astronaut
+const MAX_ALIVE = 220;         // most aliens on the bridge at once, to keep phones smooth
+const BLAST = 72;              // how far a bomber's explosion reaches
 
 // top colour, bottom colour, edge and glow, text
 const GATE_STYLE = {
@@ -24,7 +33,7 @@ const GATE_STYLE = {
   sub: ['rgba(255,154,92,.95)', 'rgba(184,62,10,.84)', '#ffb48a', '#ffffff'],
   power: ['rgba(255,236,160,.97)', 'rgba(240,176,28,.92)', '#fff3c2', '#14275a'],
 };
-const POP_COLOR = { gloop: '#63d94e', zippy: '#ff6ad5', brute: '#8e6bff', king: '#d43f9e' };
+const POP_COLOR = { gloop: '#63d94e', zippy: '#ff6ad5', mite: '#ffd84a', splitter: '#ff9a3c', splitling: '#ff9a3c', bomber: '#ff4a4a', brute: '#8e6bff', king: '#d43f9e' };
 const POWER_LABEL = { faster: ['FASTER', 'FIRE RATE'], double: ['DOUBLE', 'SHOT'], rocket: ['ROCKETS', 'POWER-UP'] };
 
 const UPGRADES = {
@@ -111,7 +120,7 @@ function startLevel(L) {
     L, lv, t: 0, scroll: 0, ei: 0, bi: 0, spawnAcc: 0, fireAcc: 0,
     x: MID, target: MID, n: 1 + save.up.start,
     rate: 2 * (1 + 0.1 * save.up.fire), fast: 0, multi: 0, rocket: 0,
-    enemies: [], bullets: [], things: [], bits: [], texts: [],
+    enemies: [], bullets: [], things: [], bits: [], texts: [], rings: [], si: 0,
     hearts, maxHearts: hearts, kills: 0, coins: 0,
     boss: null, bossSpawned: false, over: null, overT: 0,
     shake: 0, dragged: false, keys: 0, badgePop: 0,
@@ -124,18 +133,35 @@ function startLevel(L) {
   lastBar = -1; lastCoins = -1;
 }
 
-function spawnEnemy(type, x) {
-  const spec = ENEMY[type];
+// The bigger your crew, the tougher (and more numerous) the aliens: a huge crew meets a huge horde.
+function toughness() {
   const progress = Math.min(1, g.t / g.lv.dur);
-  const mult = hpScale(g.L) * (1 + 1.5 * progress);
-  const hp = type === 'king' ? g.lv.bossHp : Math.max(1, Math.round(spec.hp * mult));
+  return hpScale(g.L) * (1 + 1.5 * progress) * Math.min(5, 1 + g.n / 45);
+}
+
+function spawnEnemy(type, x, y) {
+  const spec = ENEMY[type];
+  const hp = type === 'king' ? Math.round(g.lv.bossHp * Math.min(5, 1 + g.n / 50)) : Math.max(1, Math.round(spec.hp * toughness()));
   const e = {
     type, spec, hp, maxHp: hp, r: spec.r, w: spec.w,
     x: x ?? LANE_L + spec.r + Math.random() * (LANE_R - LANE_L - spec.r * 2),
-    y: -spec.r - 10, phase: Math.random() * 6.28, flash: 0, biteT: 0, passed: false, dead: false,
+    y: y ?? -spec.r - 10, phase: Math.random() * 6.28, flash: 0, biteT: 0, passed: false, dead: false,
   };
   g.enemies.push(e);
   return e;
+}
+
+// A pack of tiny mites arriving together in a shape.
+function spawnSwarm(count, shape) {
+  const cx = LANE_L + 70 + Math.random() * (LANE_R - LANE_L - 140);
+  for (let i = 0; i < count; i++) {
+    let dx, dy;
+    if (shape === 'ring') { const a = (i / count) * 6.283; dx = Math.cos(a) * 52; dy = Math.sin(a) * 40; }
+    else if (shape === 'wall') { const cols = Math.ceil(count / 2); dx = ((i % cols) - (cols - 1) / 2) * 19; dy = Math.floor(i / cols) * 22; }
+    else { const row = Math.floor((Math.sqrt(8 * i + 1) - 1) / 2), col = i - (row * (row + 1)) / 2; dx = (col - row / 2) * 20; dy = -row * 19; }
+    const x = Math.max(LANE_L + 10, Math.min(LANE_R - 10, (shape === 'wall' ? MID : cx) + dx));
+    spawnEnemy('mite', x, -70 + dy);
+  }
 }
 
 function makeGate(def) {
@@ -147,6 +173,9 @@ function spawnEvent(ev) {
   const y = -50;
   if (ev.kind === 'pair') {
     g.things.push({ kind: 'pair', y, h: 76, left: makeGate(ev.left), right: makeGate(ev.right), used: null, fade: 0 });
+  } else if (ev.kind === 'rush') {
+    ev.pairs.forEach((pr, i) => g.things.push({ kind: 'pair', y: y - i * 124, h: 76, left: makeGate(pr[0]), right: makeGate(pr[1]), used: null, fade: 0 }));
+    floatText(MID, 190 + safeT, 'GATE RUSH!', '#ffe38a', 34);
   } else if (ev.kind === 'bonus') {
     const x0 = ev.side === 'L' ? LANE_L + 2 : LANE_R - 62;
     for (let i = 0; i < ev.count; i++) g.things.push({ kind: 'mini', y: y - i * 52, h: 34, x0, x1: x0 + 60, used: false, fade: 0 });
@@ -188,13 +217,41 @@ function applyGate(gate, x, y) {
 }
 
 // How much shooting a gate needs before its number goes up by one (0 = it cannot grow).
-// Plus gates grow quickly, times gates slowly, and minus gates shrink towards 1.
+// Plus gates race upwards, times gates climb slowly, and minus gates shrink to nothing
+// and then turn into plus gates.
 function gateNeed(gate) {
   const tough = hpScale(g.L);
-  if (gate.kind === 'add') return gate.val < gate.base + 4 + Math.floor(g.L / 2) ? 8 * (gate.bumps + 1) * tough : 0;
-  if (gate.kind === 'sub') return gate.val > 1 ? 8 * (gate.bumps + 1) * tough : 0;
-  if (gate.kind === 'mul') return gate.val < gate.base + 2 ? 60 * (gate.bumps + 1) * (gate.bumps + 1) * tough : 0;
+  if (gate.kind === 'add') return gate.val < gate.base + 14 + 2 * g.L ? 5 * (1 + gate.bumps * 0.25) * tough : 0;
+  if (gate.kind === 'sub') return 5 * tough;
+  if (gate.kind === 'mul') return gate.val < gate.base + 2 ? 60 * Math.pow(gate.bumps + 1, 2) * tough : 0;
   return 0;
+}
+function chargeGate(gate, dmg) {
+  let need = gateNeed(gate);
+  if (!need) return;
+  gate.charge += dmg; gate.pulse = Math.max(gate.pulse, 0.06);
+  let steps = 0;
+  while (need && gate.charge >= need && steps++ < 20) {
+    gate.charge -= need; gate.bumps++; gate.pulse = 0.25;
+    if (gate.kind === 'sub') {
+      gate.val--;
+      if (gate.val <= 0) { gate.kind = 'add'; gate.type = 'add'; gate.val = 1; gate.base = 1; gate.bumps = 0; }
+    } else gate.val++;
+    need = gateNeed(gate);
+  }
+  if (!need) gate.charge = 0;
+  if (steps) sfx.tick(gate.bumps);
+}
+
+// A bomber going off: it takes nearby aliens with it, and nearby crew too.
+function explode(x, y) {
+  g.rings.push({ x, y, t: 0 });
+  pop(x, y, '#ffb347', 14, 200);
+  sfx.boom();
+  const dmg = 8 * toughness();
+  for (const o of g.enemies) if (!o.dead && Math.hypot(o.x - x, o.y - y) < BLAST + o.r) hurtEnemy(o, o.type === 'king' ? dmg * 3 : dmg);
+  const f = formation(g.n);
+  if (Math.abs(x - g.x) < BLAST * 0.7 + f.rx && Math.abs(y - squadY()) < BLAST * 0.7 + f.ry) loseSoldiers(Math.min(4 + Math.floor(g.L / 3), Math.ceil(g.n * 0.25)));
 }
 
 function hurtEnemy(e, dmg) {
@@ -202,13 +259,15 @@ function hurtEnemy(e, dmg) {
   e.hp -= dmg; e.flash = 0.07;
   if (e.hp > 0) return;
   e.dead = true;
-  g.kills++; g.coins += e.spec.coin;
-  pop(e.x, e.y, POP_COLOR[e.type], e.type === 'king' ? 40 : e.type === 'brute' ? 16 : 6, e.type === 'king' ? 260 : 110);
+  g.kills++; g.coins += e.spec.coin * 0.4;
+  pop(e.x, e.y, POP_COLOR[e.type], e.type === 'king' ? 40 : e.type === 'brute' ? 16 : g.enemies.length > 90 ? 3 : 6, e.type === 'king' ? 260 : 110);
   sfx.pop();
+  if (e.type === 'splitter' && !g.over) { spawnEnemy('splitling', e.x - 13, e.y); spawnEnemy('splitling', e.x + 13, e.y); }
+  if (e.type === 'bomber') explode(e.x, e.y);
   if (e.type === 'brute') floatText(e.x, e.y, '+5', '#ffe38a', 22);
   if (e.type === 'king') {
     g.boss = null; g.over = 'win'; g.overT = 0; sfx.win();
-    for (const o of g.enemies) if (!o.dead) { o.dead = true; g.kills++; g.coins += o.spec.coin; pop(o.x, o.y, POP_COLOR[o.type]); }
+    for (const o of g.enemies) if (!o.dead) { o.dead = true; g.kills++; g.coins += o.spec.coin * 0.4; pop(o.x, o.y, POP_COLOR[o.type]); }
   }
 }
 
@@ -234,6 +293,8 @@ function update(dt) {
   // effects keep moving even after the level has ended
   for (const b of g.bits) { b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 300 * dt; }
   g.bits = g.bits.filter((b) => b.life > 0);
+  for (const r of g.rings) r.t += dt;
+  g.rings = g.rings.filter((r) => r.t < 0.35);
   for (const t of g.texts) { t.t += dt; t.y -= 40 * dt; }
   g.texts = g.texts.filter((t) => t.t < 0.8);
   g.shake = Math.max(0, g.shake - dt);
@@ -254,9 +315,17 @@ function update(dt) {
   // --- things arriving from the level recipe
   while (g.ei < lv.events.length && lv.events[g.ei].t <= g.t) spawnEvent(lv.events[g.ei++]);
   let rate = (lv.rate0 + (lv.rate1 - lv.rate0) * progress) * (1 + 0.45 * Math.sin(g.t * 0.7));
+  rate = Math.min(45, rate * Math.min(6, 0.6 + g.n / 28));        // a bigger crew draws a bigger crowd
   if (g.bossSpawned) rate *= 0.45;
+  for (const [t0, t1] of lv.lulls) if (g.t > t0 && g.t < t1) rate *= 0.12;   // quiet stretch during a gate rush
   g.spawnAcc += rate * dt;
-  while (g.spawnAcc >= 1) { g.spawnAcc--; spawnEnemy(Math.random() < lv.zippy ? 'zippy' : 'gloop'); }
+  while (g.spawnAcc >= 1) {
+    g.spawnAcc--;
+    if (g.enemies.length >= MAX_ALIVE) continue;
+    const r = Math.random();
+    spawnEnemy(r < lv.zippy ? 'zippy' : r < lv.zippy + lv.splitter ? 'splitter' : r < lv.zippy + lv.splitter + lv.bomber ? 'bomber' : 'gloop');
+  }
+  while (g.si < lv.swarms.length && lv.swarms[g.si].t <= g.t) { const sw = lv.swarms[g.si++]; spawnSwarm(Math.round(sw.count * Math.max(0.3, Math.min(1.5, 0.25 + g.n / 30))), sw.shape); }
   while (g.bi < lv.brutes.length && lv.brutes[g.bi] <= g.t) { g.bi++; spawnEnemy('brute'); }
   if (!g.bossSpawned && g.t >= lv.dur) { g.bossSpawned = true; g.boss = spawnEnemy('king', MID); sfx.boss(); floatText(MID, 150 + safeT, 'KING GLOOP!', '#ffe38a', 34); }
 
@@ -277,7 +346,7 @@ function update(dt) {
 
   // --- shooting: at most 36 bullets a second on screen; bigger squads hit harder per bullet
   const shots = g.n * g.rate;
-  const perSec = Math.min(shots, 36);
+  const perSec = Math.min(shots, 60);
   const dmg = (shots / perSec) * (1 + g.multi);
   g.fireAcc += perSec * dt;
   while (g.fireAcc >= 1) {
@@ -298,16 +367,7 @@ function update(dt) {
         break;
       }
       if (th.kind === 'pair' && !th.used && prev > th.y && b.y <= th.y) {
-        const gate = b.x < MID ? th.left : th.right;
-        const need = gateNeed(gate);
-        if (need) {
-          gate.charge += b.dmg; gate.pulse = Math.max(gate.pulse, 0.06);
-          if (gate.charge >= need) {
-            gate.charge -= need; gate.bumps++; gate.pulse = 0.25;
-            gate.val += gate.kind === 'sub' ? -1 : 1;
-            if (!gateNeed(gate)) gate.charge = 0;
-          }
-        }
+        chargeGate(b.x < MID ? th.left : th.right, b.dmg);
       }
     }
     if (b.dead) continue;
@@ -335,23 +395,25 @@ function update(dt) {
     e.flash = Math.max(0, e.flash - dt);
     e.y += e.spec.speed * dt;
     if (e.type === 'zippy') e.x += Math.sin(g.t * 5 + e.phase) * 70 * dt;
-    else if (e.spec.homing) e.x += Math.max(-1, Math.min(1, (g.x - e.x) / 20)) * e.spec.homing * dt;
+    else if (e.spec.homing) e.x += Math.max(-1, Math.min(1, (g.x + Math.sin(e.phase) * 55 - e.x) / 20)) * e.spec.homing * dt;   // each aims a little off-centre so the crowd spreads out
     e.x = Math.max(LANE_L + e.r, Math.min(LANE_R - e.r, e.x));
 
     // bumping into the squad
     if (Math.abs(e.x - g.x) < f.rx + e.r * 0.6 && Math.abs(e.y - sy) < f.ry + e.r * 0.6) {
-      if (e.type === 'gloop' || e.type === 'zippy') {
+      if (SMALL[e.type]) {
         if (!e.passed) { if (loseSoldiers(1)) hurtEnemy(e, 1e9); else e.passed = true; }
+      } else if (e.type === 'bomber') {
+        hurtEnemy(e, 1e9);
       } else {
         e.biteT -= dt;
-        if (e.biteT <= 0) { e.biteT = 0.35; const lost = loseSoldiers(e.spec.bite); if (e.type === 'brute' && lost) hurtEnemy(e, lost * 4 * hpScale(g.L)); }
+        if (e.biteT <= 0) { e.biteT = 0.35; const lost = loseSoldiers(e.spec.bite); if (e.type !== 'king' && lost) hurtEnemy(e, lost * 4 * toughness()); }
       }
     }
     // reaching the wall
     if (!e.dead && e.y + e.r * 0.5 >= wy) {
       e.dead = true;
       pop(e.x, wy, POP_COLOR[e.type], 8);
-      loseHeart(e.spec.wall);
+      if (e.spec.wall) loseHeart(e.spec.wall);
     }
   }
   g.enemies = g.enemies.filter((e) => !e.dead);
@@ -546,6 +608,10 @@ function drawEnemies() {
     if (e.flash > 0) ctx.globalAlpha = 0.8;
     sprite(e.spec.sprite, x, e.y, e.w * k, squish);
     ctx.globalAlpha = 1;
+    if (e.type === 'bomber') {                        // warning circle so kids can see how far the blast reaches
+      ctx.globalAlpha = 0.25 + 0.2 * Math.sin(g.t * 10 + e.phase); ctx.lineWidth = 2; ctx.strokeStyle = '#ff8a6a';
+      ctx.beginPath(); ctx.ellipse(x, e.y, BLAST * k * 0.7, BLAST * 0.56, 0, 0, 6.29); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     if (e.type === 'brute') {
       rrect(x - 26 * k, e.y - 44 * k, 52 * k, 7, 3.5); ctx.fillStyle = '#0c0a24'; ctx.fill();
       rrect(x - 26 * k, e.y - 44 * k, Math.max(7, 52 * k * (e.hp / e.maxHp)), 7, 3.5); ctx.fillStyle = '#ff5a6e'; ctx.fill();
@@ -635,6 +701,11 @@ function drawPlay() {
   drawSquad();
   drawBossBar();
   for (const b of g.bits) { ctx.globalAlpha = Math.min(1, b.life * 4); ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(PX(b.x, b.y), b.y, b.r, 0, 6.29); ctx.fill(); }
+  for (const r of g.rings) {                         // bomber blasts
+    const q = r.t / 0.35, k = S(r.y);
+    ctx.globalAlpha = 1 - q; ctx.lineWidth = 6 * (1 - q) + 1; ctx.strokeStyle = '#ffd08a';
+    ctx.beginPath(); ctx.ellipse(PX(r.x, r.y), r.y, BLAST * k * (0.3 + 0.7 * q), BLAST * (0.3 + 0.7 * q) * 0.8, 0, 0, 6.29); ctx.stroke();
+  }
   ctx.globalAlpha = 1;
   drawWall(g.hearts, g.maxHearts);
   for (const t of g.texts) { ctx.globalAlpha = Math.min(1, (0.8 - t.t) * 4); text(t.str, PX(t.x, t.y), t.y, t.size, t.color, 800, '#14275a'); }
@@ -673,6 +744,7 @@ let pendingReward = null;
 
 function finishLevel() {
   const stars = g.hearts >= g.maxHearts ? 3 : g.hearts >= g.maxHearts - 1 ? 2 : 1;
+  g.coins = Math.round(g.coins);
   const earned = g.coins + stars * 10;
   const first = g.L === save.level;
   save.coins += earned;
@@ -703,7 +775,7 @@ function claimReward() {
   if (pendingReward) { save.up[pendingReward]++; pendingReward = null; persist(); }
 }
 function failLevel() {
-  save.coins += g.coins; persist();
+  save.coins += Math.round(g.coins); persist();
   mode = 'over';
   $('hud').hidden = true;
   showScreen('failed');
@@ -806,7 +878,7 @@ function frame(now) {
     drawPlay();
     const bar = Math.round(Math.min(1, g.t / g.lv.dur) * 100);
     if (bar !== lastBar) { lastBar = bar; $('hud-bar').style.width = bar + '%'; }
-    const coins = save.coins + g.coins;
+    const coins = save.coins + Math.floor(g.coins);
     if (coins !== lastCoins) { lastCoins = coins; $('hud-coins').textContent = fmt(coins); }
   } else {
     drawMenu(now / 1000);

@@ -5,6 +5,9 @@ gates to grow your squad and power up its gun, and stop the Gloops before they
 reach your base. Every level ends with a boss.
 You play a squad of astronauts; the Gloops are aliens.
 
+Version 2 adds bigger crowds that grow with your crew, swarms of tiny mites, splitters that pop into two,
+bombers that explode, gates whose numbers race upwards while you shoot them, and gate rush sections.
+
 It is set on a glowing bridge in space, drawn at an angle so things grow as they
 come towards you.
 

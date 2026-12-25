@@ -40,12 +40,23 @@ export function makeLevel(L) {
   const powers = L >= 4 ? ['faster', 'double', 'rocket'] : ['faster', 'double'];
   const pickPower = () => power(powers[Math.floor(rnd() * powers.length)]);
   let mulsLeft = 2;
+  const lulls = [];
 
   slots.forEach((t, i) => {
     const big = 2 + Math.floor(L / 2) + Math.floor(i / 2) + Math.floor(rnd() * 3);
     if (L === 1) { events.push({ t, kind: 'pair', left: LEVEL_1[i][0], right: LEVEL_1[i][1] }); return; }
     if (i === 2) {                               // bonus lane of stacked +1 gates
       events.push({ t, kind: 'bonus', side: rnd() < 0.5 ? 'L' : 'R', count: 5 + Math.min(4, Math.floor(L / 2)) });
+      return;
+    }
+    if (L >= 2 && i === 3) {                     // gate rush: a run of plus gates to pump up, with hardly any aliens about
+      const n = L >= 5 ? 4 : 3, pairs = [];
+      for (let k = 0; k < n; k++) {
+        const a = add(1 + Math.floor(rnd() * 3)), b = rnd() < 0.3 ? sub(2 + Math.floor(rnd() * 3)) : add(1 + Math.floor(rnd() * 2));
+        pairs.push(rnd() < 0.5 ? [a, b] : [b, a]);
+      }
+      events.push({ t, kind: 'rush', pairs });
+      lulls.push([t - 2, t + 7]);
       return;
     }
     if (L >= 3 && i === 4) {                     // crates guarding a power-up
@@ -71,10 +82,20 @@ export function makeLevel(L) {
   if (L === 1) brutes.push(32);
   else for (let t = 12; t < dur - 2; t += 14 - Math.min(L, 6)) brutes.push(t);
 
+  // packs of tiny mites that arrive together in a shape
+  const swarms = [];
+  const shapes = ['wedge', 'ring', 'wall'];
+  for (let t = L === 1 ? 24 : 15; t < dur - 3; t += Math.max(7, 15 - L)) {
+    if (lulls.some(([a, b]) => t > a - 1 && t < b)) continue;
+    swarms.push({ t, count: Math.min(48, 16 + 3 * L + Math.floor(rnd() * 6)), shape: shapes[Math.floor(rnd() * 3)] });
+  }
+
   return {
-    dur, events, brutes,
-    rate0: 0.45 + 0.06 * (R - 1),              // Gloops per second at the start
-    rate1: 2.2 + 0.45 * (R - 1),               // ...and just before the boss
+    dur, events, brutes, swarms, lulls,
+    rate0: 1.4 + 0.15 * (R - 1),               // aliens per second at the start (for a small crew)
+    rate1: 5 + 0.8 * (R - 1),                // ...and just before the boss
+    splitter: L >= 2 ? Math.min(0.14, 0.04 + 0.015 * L) : 0,
+    bomber: L >= 4 ? Math.min(0.1, 0.03 + 0.01 * L) : 0,
     zippy: L >= 2 ? Math.min(0.25, 0.08 + 0.02 * L) : 0,
     bossHp: Math.round((260 + 90 * L) * hpScale(L)),
   };

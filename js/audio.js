@@ -1,7 +1,7 @@
 // Tiny synthesized sound effects, so there are no audio files to download.
 let ac = null;
 let enabled = true;
-let lastPop = 0;
+let lastPop = 0, lastTick = 0;
 
 export function setSound(on) { enabled = on; }
 
@@ -41,5 +41,13 @@ export const sfx = {
   boss() { tone(98, 0.5, 'sawtooth', 0.12, -30); },
   win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.13, 0, i * 0.12)); },
   lose() { [392, 330, 262].forEach((f, i) => tone(f, 0.28, 'triangle', 0.12, 0, i * 0.18)); },
+  // a gate number going up: the pitch climbs as the gate grows
+  tick(n) {
+    const now = performance.now();
+    if (now - lastTick < 55) return;
+    lastTick = now;
+    tone(520 + Math.min(n, 40) * 22, 0.06, 'square', 0.05);
+  },
+  boom() { tone(110, 0.35, 'sawtooth', 0.14, -70); tone(60, 0.4, 'square', 0.1, -20); },
   tap() { tone(700, 0.05, 'triangle', 0.08); },
 };
