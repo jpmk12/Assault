@@ -3,6 +3,7 @@
 A one-finger squad shooter for kids. You start as a single soldier, steer through
 gates to grow your squad and power up its gun, and stop the Gloops before they
 reach your base. Every level ends with a boss.
+You play a squad of astronauts; the Gloops are aliens.
 
 It is set on a glowing bridge in space, drawn at an angle so things grow as they
 come towards you.

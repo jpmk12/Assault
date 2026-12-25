@@ -2,21 +2,34 @@
 // without touching the game code. Each sprite is drawn once into an offscreen
 // canvas and then stamped onto the screen.
 
-const SOLDIER = (gun) => `<ellipse cx="16" cy="36" rx="10" ry="3.5" fill="#1d3b1a" opacity=".25"/>${gun}<rect x="7" y="17" width="18" height="18" rx="8" fill="#2f7be8"/><rect x="11" y="21" width="10" height="9" rx="3" fill="#1f56b8"/><circle cx="16" cy="12" r="8.5" fill="#1f56b8"/><path d="M9.5 9.5a8 8 0 0 1 9-5" stroke="#6fa8ff" stroke-width="2" fill="none" stroke-linecap="round"/>`;
-const GUN = '<rect x="21.5" y="3" width="4" height="18" rx="2" fill="#2b3142"/>';
-const GLOOP = (body, shine) => `<ellipse cx="18" cy="30" rx="13" ry="3.5" fill="#1d3b1a" opacity=".25"/><path d="M4 26c-2-12 4-22 14-22s16 10 14 22c-1 4-27 4-28 0z" fill="${body}"/><path d="M9 12c2-4 5-5 8-5" stroke="${shine}" stroke-width="2.5" stroke-linecap="round" fill="none"/><circle cx="12.5" cy="19" r="4" fill="#fff"/><circle cx="23.5" cy="19" r="4" fill="#fff"/><circle cx="12.5" cy="20.5" r="2" fill="#2a1845"/><circle cx="23.5" cy="20.5" r="2" fill="#2a1845"/><path d="M14 26q4 3 8 0" stroke="#2a1845" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+// Shading: every figure gets a soft highlight top-left and a darker edge bottom-right,
+// which is what makes the flat shapes look rounded.
+const shade = (id, a, b, c) => `<radialGradient id="${id}" cx=".35" cy=".27" r=".9"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient>`;
+const SHADOW = (cx, cy, rx) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${rx * 0.3}" fill="#0a0820" opacity=".4"/>`;
+
+// Astronauts are seen from behind: helmet, backpack, and a blaster held up on the right.
+const BLASTER = '<rect x="27" y="2" width="6" height="26" rx="3" fill="#1f8fa0"/><rect x="28.5" y="3.5" width="2" height="21" rx="1" fill="#8ff0ff"/>';
+const ASTRONAUT = (weapon) => `<defs>${shade('s', '#ffffff', '#dfe5f5', '#8e99bf')}${shade('p', '#ffc08a', '#f08a3c', '#c9541a')}</defs>${SHADOW(20, 46, 14)}${weapon}<rect x="5" y="22" width="26" height="25" rx="12" fill="url(#s)"/><rect x="9.5" y="26" width="17" height="15" rx="5" fill="url(#p)"/><rect x="12.5" y="29" width="8" height="2.5" rx="1.25" fill="#ffe0c4" opacity=".8"/><circle cx="18" cy="14" r="12.5" fill="url(#s)"/><path d="M6 15a12.5 12.5 0 0 0 24 0" fill="#7f8ab3" opacity=".4"/><ellipse cx="13.5" cy="9" rx="4.5" ry="2.8" fill="#fff" opacity=".9" transform="rotate(-25 13.5 9)"/>`;
+
+// Aliens face the player. One body shape, recoloured and dressed up for each kind.
+const ANTENNAE = (stalk, ball) => `<path d="M13 16q-4-10-9-12M31 16q4-10 9-12" stroke="${stalk}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="4" cy="4" r="4" fill="${ball}"/><circle cx="40" cy="4" r="4" fill="${ball}"/><circle cx="2.8" cy="2.8" r="1.4" fill="#fff" opacity=".7"/><circle cx="38.800" cy="2.8" r="1.4" fill="#fff" opacity=".7"/>`.replace('38.800', '38.8');
+const BLOB = 'M3 42c-3-17 5-30 19-30s22 13 19 30c-1 7-37 7-38 0z';
+const GLOSS = '<ellipse cx="14" cy="21" rx="6" ry="3.5" fill="#fff" opacity=".55" transform="rotate(-25 14 21)"/>';
+const ONE_EYE = '<circle cx="22" cy="30" r="9" fill="#fff"/><circle cx="22" cy="32" r="5" fill="#1a1440"/><circle cx="23.800" cy="30" r="1.8" fill="#fff"/>'.replace('23.800', '23.8');
+const TWO_EYES = (y) => `<circle cx="14.5" cy="${y}" r="5.5" fill="#fff"/><circle cx="29.5" cy="${y}" r="5.5" fill="#fff"/><circle cx="14.5" cy="${y + 1.5}" r="2.8" fill="#1a1440"/><circle cx="29.5" cy="${y + 1.5}" r="2.8" fill="#1a1440"/><path d="M7 ${y - 8}l11 4M37 ${y - 8}l-11 4" stroke="#1a1440" stroke-width="3" stroke-linecap="round"/>`;
+const ALIEN = (id, a, b, c, stalk, ball) => `<defs>${shade(id, a, b, c)}</defs>${SHADOW(24, 48, 19)}${ANTENNAE(stalk, ball)}<path d="${BLOB}" fill="url(#${id})"/>${GLOSS}${ONE_EYE}<path d="M17 42.5q5 3 10 0" stroke="#1a1440" stroke-width="2" fill="none" stroke-linecap="round"/>`;
 const HEART = (fill) => `<path d="M12 20.5C4 14.5 1.5 10.5 1.5 6.8 1.5 3.8 3.8 1.5 6.7 1.5c2 0 3.9 1.1 5.3 3 1.4-1.9 3.3-3 5.3-3 2.9 0 5.2 2.3 5.2 5.3 0 3.7-2.5 7.7-10.5 13.7z" fill="${fill}" stroke="#14275a" stroke-width="2" stroke-linejoin="round"/>`;
 
 // name: [viewBox width, viewBox height, largest on-screen width, drawing]
 export const SPRITES = {
-  soldier: [32, 40, 40, SOLDIER(GUN)],
-  soldierFast: [32, 40, 40, SOLDIER(GUN + '<rect x="21.5" y="3" width="4" height="6" rx="2" fill="#ffc933"/>')],
-  soldierDouble: [32, 40, 40, SOLDIER(GUN + '<rect x="6.5" y="3" width="4" height="18" rx="2" fill="#2b3142"/>')],
-  soldierRocket: [32, 40, 40, SOLDIER('<rect x="19.5" y="2" width="7" height="20" rx="3" fill="#2b3142"/><path d="M19.5 5a3.5 4 0 0 1 7 0z" fill="#ff5a6e"/>')],
-  gloop: [36, 34, 40, GLOOP('#8e4bd8', '#b98bf0')],
-  zippy: [36, 34, 30, GLOOP('#c356c9', '#e59ae8')],
-  brute: [36, 34, 76, '<ellipse cx="18" cy="30" rx="14" ry="3.5" fill="#1d3b1a" opacity=".25"/><path d="M7 9l-3-7 8 4zM29 9l3-7-8 4z" fill="#f3e6c8"/><path d="M3 26c-2-13 4-22 15-22s17 9 15 22c-1 4-29 4-30 0z" fill="#5b2a9c"/><path d="M9 12c2-4 5-5 8-5" stroke="#8e4bd8" stroke-width="2.5" stroke-linecap="round" fill="none"/><circle cx="12.5" cy="19" r="4" fill="#fff"/><circle cx="23.5" cy="19" r="4" fill="#fff"/><circle cx="12.5" cy="20" r="2" fill="#2a1845"/><circle cx="23.5" cy="20" r="2" fill="#2a1845"/><path d="M7 13l8 3M29 13l-8 3" stroke="#2a1845" stroke-width="2.5" stroke-linecap="round"/><path d="M13 27h10" stroke="#2a1845" stroke-width="2" stroke-linecap="round"/><path d="M15 27l1.5-3 1.5 3M19 27l1.5-3 1.5 3" fill="#fff"/>'],
-  king: [36, 38, 156, '<ellipse cx="18" cy="34" rx="15" ry="3.5" fill="#1d3b1a" opacity=".25"/><path d="M9 11l1-9 4 4 4-6 4 6 4-4 1 9z" fill="#ffc933" stroke="#d99a00" stroke-width="1.5" stroke-linejoin="round"/><path d="M3 30c-2-13 4-22 15-22s17 9 15 22c-1 4-29 4-30 0z" fill="#6a2fb8"/><path d="M8 17c1-3 4-5 7-5" stroke="#9a66e6" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="12.5" cy="22" r="4" fill="#fff"/><circle cx="23.5" cy="22" r="4" fill="#fff"/><circle cx="12.5" cy="23" r="2" fill="#2a1845"/><circle cx="23.5" cy="23" r="2" fill="#2a1845"/><path d="M7 16l8 3M29 16l-8 3" stroke="#2a1845" stroke-width="2.5" stroke-linecap="round"/><path d="M12 29q6-4 12 0" stroke="#2a1845" stroke-width="2" fill="none" stroke-linecap="round"/>'],
+  soldier: [36, 50, 46, ASTRONAUT(BLASTER)],
+  soldierFast: [36, 50, 46, ASTRONAUT(BLASTER + '<rect x="27" y="2" width="6" height="8" rx="3" fill="#ffc933"/>')],
+  soldierDouble: [36, 50, 46, ASTRONAUT(BLASTER + '<rect x="3" y="2" width="6" height="26" rx="3" fill="#1f8fa0"/><rect x="4.5" y="3.5" width="2" height="21" rx="1" fill="#8ff0ff"/>')],
+  soldierRocket: [36, 50, 46, ASTRONAUT('<rect x="25" y="1" width="9" height="28" rx="4" fill="#39406a"/><path d="M25 6a4.5 5 0 0 1 9 0z" fill="#ff5a6e"/><rect x="27" y="9" width="2" height="16" rx="1" fill="#8f9dd0"/>')],
+  gloop: [44, 52, 48, ALIEN('ga', '#c9ff9c', '#63d94e', '#1f7a34', '#2c8a3a', '#ff6ad5')],
+  zippy: [44, 52, 36, ALIEN('za', '#ffd0f1', '#ff6ad5', '#9c1f7e', '#b5348f', '#ffe38a')],
+  brute: [44, 52, 90, `<defs>${shade('ba', '#c7b3ff', '#7a4fe0', '#2e1670')}${shade('bh', '#ffffff', '#f3e6c8', '#b89c6a')}</defs>${SHADOW(24, 48, 20)}<path d="M9 19l-6-13 13 6zM35 19l6-13-13 6z" fill="url(#bh)"/><path d="${BLOB}" fill="url(#ba)"/>${GLOSS}${TWO_EYES(29)}<path d="M15 41h14" stroke="#1a1440" stroke-width="2.5" stroke-linecap="round"/><path d="M17 41l2-4 2 4M23 41l2-4 2 4" fill="#fff"/>`],
+  king: [44, 56, 176, `<defs>${shade('ka', '#ffb3e0', '#d43f9e', '#5e1560')}${shade('kc', '#fff3c2', '#ffc933', '#c98a00')}</defs><g transform="translate(0 4)">${SHADOW(24, 48, 20)}<path d="M10 17l1-13 6 6 5-9 5 9 6-6 1 13z" fill="url(#kc)"/><circle cx="22" cy="12" r="2" fill="#ff5a6e"/><path d="${BLOB}" fill="url(#ka)"/>${GLOSS}${TWO_EYES(28)}<circle cx="22" cy="19.500" r="3.5" fill="#fff"/><circle cx="22" cy="20" r="1.8" fill="#1a1440"/><path d="M14 42q8-5 16 0" stroke="#1a1440" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>`.replace('19.500', '19.5')],
   rock: [56, 48, 56, '<defs><radialGradient id="r" cx=".35" cy=".25" r=".9"><stop offset="0" stop-color="#9a8fd0"/><stop offset="1" stop-color="#3a3170"/></radialGradient></defs><path d="M6 28c-4-14 6-24 20-24s26 8 24 22c-1 10-12 16-24 15s-18-4-20-13z" fill="url(#r)"/><ellipse cx="34" cy="20" rx="6" ry="4" fill="#2c2560" opacity=".7"/><ellipse cx="19" cy="30" rx="4" ry="2.5" fill="#2c2560" opacity=".7"/><ellipse cx="18" cy="13" rx="6" ry="3" fill="#ffffff" opacity=".18"/>'],
   crate: [40, 40, 44, '<rect x="2" y="2" width="36" height="36" rx="4" fill="#c48a45" stroke="#6e4519" stroke-width="3"/><path d="M5 5l30 30M35 5L5 35" stroke="#6e4519" stroke-width="3"/><rect x="2" y="2" width="36" height="36" rx="4" fill="none" stroke="#6e4519" stroke-width="3"/>'],
   heart: [24, 22, 30, HEART('#ff5a6e')],

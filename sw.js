@@ -1,6 +1,6 @@
 // Keeps a copy of the game on the phone so it opens without internet.
 // Change VERSION whenever the game files change, so phones pick up the update.
-const VERSION = 'assault-v3';
+const VERSION = 'assault-v4';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/art.js', 'js/levels.js', 'js/audio.js', 'fonts/baloo2.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

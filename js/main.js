@@ -11,10 +11,10 @@ const MAX_DRAWN = 120;         // soldiers drawn on screen; the badge shows the 
 const FONT = '"Baloo 2", ui-rounded, system-ui, sans-serif';
 
 const ENEMY = {
-  gloop: { sprite: 'gloop', w: 36, r: 14, speed: 55, hp: 1, homing: 22, coin: 1, bite: 1, wall: 1 },
-  zippy: { sprite: 'zippy', w: 26, r: 10, speed: 105, hp: 0.5, homing: 0, coin: 1, bite: 1, wall: 1 },
-  brute: { sprite: 'brute', w: 72, r: 27, speed: 34, hp: 14, homing: 12, coin: 5, bite: 3, wall: 1 },
-  king: { sprite: 'king', w: 150, r: 56, speed: 16, hp: 0, homing: 10, coin: 50, bite: 6, wall: 99 },
+  gloop: { sprite: 'gloop', w: 40, r: 14, speed: 55, hp: 1, homing: 22, coin: 1, bite: 1, wall: 1 },
+  zippy: { sprite: 'zippy', w: 30, r: 10, speed: 105, hp: 0.5, homing: 0, coin: 1, bite: 1, wall: 1 },
+  brute: { sprite: 'brute', w: 78, r: 27, speed: 34, hp: 14, homing: 12, coin: 5, bite: 3, wall: 1 },
+  king: { sprite: 'king', w: 160, r: 56, speed: 16, hp: 0, homing: 10, coin: 50, bite: 6, wall: 99 },
 };
 
 // top colour, bottom colour, edge and glow, text
@@ -24,6 +24,7 @@ const GATE_STYLE = {
   sub: ['rgba(255,154,92,.95)', 'rgba(184,62,10,.84)', '#ffb48a', '#ffffff'],
   power: ['rgba(255,236,160,.97)', 'rgba(240,176,28,.92)', '#fff3c2', '#14275a'],
 };
+const POP_COLOR = { gloop: '#63d94e', zippy: '#ff6ad5', brute: '#8e6bff', king: '#d43f9e' };
 const POWER_LABEL = { faster: ['FASTER', 'FIRE RATE'], double: ['DOUBLE', 'SHOT'], rocket: ['ROCKETS', 'POWER-UP'] };
 
 const UPGRADES = {
@@ -202,12 +203,12 @@ function hurtEnemy(e, dmg) {
   if (e.hp > 0) return;
   e.dead = true;
   g.kills++; g.coins += e.spec.coin;
-  pop(e.x, e.y, e.type === 'zippy' ? '#c356c9' : '#8e4bd8', e.type === 'king' ? 40 : e.type === 'brute' ? 16 : 6, e.type === 'king' ? 260 : 110);
+  pop(e.x, e.y, POP_COLOR[e.type], e.type === 'king' ? 40 : e.type === 'brute' ? 16 : 6, e.type === 'king' ? 260 : 110);
   sfx.pop();
   if (e.type === 'brute') floatText(e.x, e.y, '+5', '#ffe38a', 22);
   if (e.type === 'king') {
     g.boss = null; g.over = 'win'; g.overT = 0; sfx.win();
-    for (const o of g.enemies) if (!o.dead) { o.dead = true; g.kills++; g.coins += o.spec.coin; pop(o.x, o.y, '#8e4bd8'); }
+    for (const o of g.enemies) if (!o.dead) { o.dead = true; g.kills++; g.coins += o.spec.coin; pop(o.x, o.y, POP_COLOR[o.type]); }
   }
 }
 
@@ -282,7 +283,7 @@ function update(dt) {
   while (g.fireAcc >= 1) {
     g.fireAcc--;
     const p = f.pts[(Math.random() * f.pts.length) | 0];
-    g.bullets.push({ x: g.x + p.x + f.w * 0.24, y: sy + p.y - f.h * 0.4, dmg, dead: false });
+    g.bullets.push({ x: g.x + p.x + f.w * 0.32, y: sy + p.y - f.h * 0.45, dmg, dead: false });
   }
 
   // --- bullets
@@ -349,7 +350,7 @@ function update(dt) {
     // reaching the wall
     if (!e.dead && e.y + e.r * 0.5 >= wy) {
       e.dead = true;
-      pop(e.x, wy, '#8e4bd8', 8);
+      pop(e.x, wy, POP_COLOR[e.type], 8);
       loseHeart(e.spec.wall);
     }
   }
@@ -591,7 +592,7 @@ function drawBullets() {
     ctx.fillStyle = glow; rrect(x - 6 * k, b.y - 3 * k, 12 * k, 28 * k, 6 * k); ctx.fill();
     ctx.fillStyle = g.rocket ? '#ff8a3c' : '#35d6ff'; rrect(x - 3.5 * k, b.y, 7 * k, 22 * k, 3.5 * k); ctx.fill();
     ctx.fillStyle = '#eafcff'; rrect(x - 1.5 * k, b.y + 3 * k, 3 * k, 16 * k, 1.5 * k); ctx.fill();
-    if (g.multi) { ctx.fillStyle = g.rocket ? '#ff8a3c' : '#35d6ff'; rrect(x - 3.5 * k - 18 * k, b.y, 7 * k, 22 * k, 3.5 * k); ctx.fill(); }
+    if (g.multi) { ctx.fillStyle = g.rocket ? '#ff8a3c' : '#35d6ff'; rrect(x - 3.5 * k - 19 * k, b.y, 7 * k, 22 * k, 3.5 * k); ctx.fill(); }
   }
 }
 
@@ -633,12 +634,12 @@ function drawPlay() {
   ctx.restore();
 }
 
-// The picture behind the title screen: a little wedge of soldiers facing a row of Gloops.
+// The picture behind the title screen: a little wedge of astronauts facing a row of aliens.
 function drawMenu(time) {
   drawGround(time * 20);
   const top = 262 + safeT;
   [[95, 0], [145, 0], [195, 0], [245, 0], [295, 0], [120, 38], [170, 38], [220, 38], [270, 38]].forEach(([x, y], i) =>
-    sprite('gloop', PX(x, top + y), top + y, 40 * S(top + y), 1 + Math.sin(time * 4 + i) * 0.06));
+    sprite('gloop', PX(x, top + y), top + y, 44 * S(top + y), 1 + Math.sin(time * 4 + i) * 0.06));
   const base = Math.min(H - 420, top + 150);
   [[195, 0], [170, 36], [220, 36], [145, 72], [195, 72], [245, 72], [120, 108], [170, 108], [220, 108], [270, 108]].forEach(([x, y]) =>
     sprite('soldier', PX(x, base + y), base + y, 40 * S(base + y)));
