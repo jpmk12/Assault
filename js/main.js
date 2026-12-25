@@ -184,6 +184,16 @@ function applyGate(gate, x, y) {
   if (g.n !== before) g.badgePop = 0.25;
 }
 
+// How much shooting a gate needs before its number goes up by one (0 = it cannot grow).
+// Plus gates grow quickly, times gates slowly, and minus gates shrink towards 1.
+function gateNeed(gate) {
+  const tough = hpScale(g.L);
+  if (gate.kind === 'add') return gate.val < gate.base + 4 + Math.floor(g.L / 2) ? 8 * (gate.bumps + 1) * tough : 0;
+  if (gate.kind === 'sub') return gate.val > 1 ? 8 * (gate.bumps + 1) * tough : 0;
+  if (gate.kind === 'mul') return gate.val < gate.base + 2 ? 60 * (gate.bumps + 1) * (gate.bumps + 1) * tough : 0;
+  return 0;
+}
+
 function hurtEnemy(e, dmg) {
   if (e.dead) return;
   e.hp -= dmg; e.flash = 0.07;
@@ -286,13 +296,13 @@ function update(dt) {
       }
       if (th.kind === 'pair' && !th.used && prev > th.y && b.y <= th.y) {
         const gate = b.x < MID ? th.left : th.right;
-        if (gate.kind === 'add' || (gate.kind === 'sub' && gate.val > 1)) {
-          gate.charge += b.dmg;
-          const need = 8 * (gate.bumps + 1) * hpScale(g.L);
-          const cap = gate.base + 4 + Math.floor(g.L / 2);
-          if (gate.charge >= need && (gate.kind === 'sub' || gate.val < cap)) {
-            gate.charge -= need; gate.bumps++; gate.pulse = 0.2;
-            gate.val += gate.kind === 'add' ? 1 : -1;
+        const need = gateNeed(gate);
+        if (need) {
+          gate.charge += b.dmg; gate.pulse = Math.max(gate.pulse, 0.06);
+          if (gate.charge >= need) {
+            gate.charge -= need; gate.bumps++; gate.pulse = 0.25;
+            gate.val += gate.kind === 'sub' ? -1 : 1;
+            if (!gateNeed(gate)) gate.charge = 0;
           }
         }
       }
@@ -404,7 +414,7 @@ function drawGround(scroll) {
 
 function drawGate(gate, x, y, w, h, alpha, big) {
   const st = GATE_STYLE[gate.kind];
-  const s = 1 + gate.pulse * 0.6;
+  const s = 1 + Math.min(gate.pulse, 0.25) * 0.6;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x + w / 2, y); ctx.scale(s, s);
@@ -419,6 +429,11 @@ function drawGate(gate, x, y, w, h, alpha, big) {
   text(top, 0, -8, size, st[2]);
   ctx.font = `700 13px ${FONT}`; ctx.fillStyle = st[2];
   ctx.fillText(bottom, 0, h / 2 - 15);
+  const need = alpha === 1 ? gateNeed(gate) : 0;     // a little bar shows how close the number is to going up
+  if (need && (gate.charge > 0 || gate.bumps)) {
+    rrect(-w / 2 + 10, h / 2 - 9, w - 20, 5, 2.5); ctx.fillStyle = 'rgba(11,26,68,.55)'; ctx.fill();
+    rrect(-w / 2 + 10, h / 2 - 9, Math.max(5, (w - 20) * Math.min(1, gate.charge / need)), 5, 2.5); ctx.fillStyle = '#ffc933'; ctx.fill();
+  }
   ctx.restore();
 }
 

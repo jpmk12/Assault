@@ -19,7 +19,7 @@ On an iPhone, open the hosted address in Safari, tap Share, then
 
 - Drag left and right. The squad shoots by itself.
 - Blue gates add or multiply soldiers, yellow gates power up the gun, orange
-  gates take soldiers away. Shooting a + gate before you reach it raises its number.
+  gates take soldiers away. Shooting a gate before you reach it raises its number: +3 becomes +4, ×2 becomes ×3.
 - A side lane of stacked +1 gates and crate barricades with a prize behind them
   appear from level 2 and 3.
 - The wall has 3 hearts. A Gloop that reaches it costs one.
