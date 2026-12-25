@@ -17,11 +17,12 @@ const ENEMY = {
   king: { sprite: 'king', w: 150, r: 56, speed: 16, hp: 0, homing: 10, coin: 50, bite: 6, wall: 99 },
 };
 
+// top colour, bottom colour, edge and glow, text
 const GATE_STYLE = {
-  add: ['rgba(31,86,184,.88)', '#9cc3ff', '#ffffff'],
-  mul: ['rgba(31,86,184,.88)', '#9cc3ff', '#ffffff'],
-  sub: ['rgba(184,62,10,.9)', '#ffb48a', '#ffffff'],
-  power: ['rgba(255,201,51,.94)', '#fff3c2', '#14275a'],
+  add: ['rgba(111,177,255,.95)', 'rgba(31,86,184,.84)', '#8fd0ff', '#ffffff'],
+  mul: ['rgba(111,177,255,.95)', 'rgba(31,86,184,.84)', '#8fd0ff', '#ffffff'],
+  sub: ['rgba(255,154,92,.95)', 'rgba(184,62,10,.84)', '#ffb48a', '#ffffff'],
+  power: ['rgba(255,236,160,.97)', 'rgba(240,176,28,.92)', '#fff3c2', '#14275a'],
 };
 const POWER_LABEL = { faster: ['FASTER', 'FIRE RATE'], double: ['DOUBLE', 'SHOT'], rocket: ['ROCKETS', 'POWER-UP'] };
 
@@ -70,6 +71,7 @@ function resize() {
   safeB = (parseFloat(probe.paddingBottom) || 0) / scale;
   ui.style.setProperty('--safe-t', safeT + 'px');
   ui.style.setProperty('--safe-b', safeB + 'px');
+  buildBackdrop();
 }
 const wallTop = () => H - 92 - safeB;
 const squadY = () => wallTop() - 150;
@@ -378,15 +380,23 @@ function update(dt) {
 }
 
 // ---------------------------------------------------------------- drawing
+// The rules play out on a flat lane. Drawing squeezes that lane into a bridge that is
+// narrow far away and wide up close, so everything grows as it comes towards you.
+const HW_TOP = 88, HW_GROW = 92, LANE_HALF = (LANE_R - LANE_L) / 2;
+const halfW = (y) => HW_TOP + (Math.max(-120, Math.min(H, y)) / H) * HW_GROW;
+const S = (y) => halfW(y) / LANE_HALF;                 // how big things look at height y
+const PX = (x, y) => MID + (x - MID) * S(y);           // where a lane position lands on screen
+
 function sprite(name, cx, cy, w, squish = 1) {
   const s = sprites[name];
   const h = w * s.ratio * squish;
   ctx.drawImage(s.img, cx - w / 2, cy + (w * s.ratio) / 2 - h, w, h);
 }
-function rrect(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+function rrect(x, y, w, h, r, c = ctx) {
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }
 function text(str, x, y, size, color, weight = 800, stroke = null) {
   ctx.font = `${weight} ${size}px ${FONT}`;
@@ -394,71 +404,136 @@ function text(str, x, y, size, color, weight = 800, stroke = null) {
   if (stroke) { ctx.lineWidth = Math.max(3, size / 6); ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.strokeText(str, x, y); }
   ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
-
-const TREE_X = [6, 338, -8, 352, 10, 340, 2, 346, -6, 350];
-function drawGround(scroll) {
-  ctx.fillStyle = '#79c257'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#d3bf85'; ctx.fillRect(60, 0, 270, H);
-  ctx.fillStyle = '#ecdcaa'; ctx.fillRect(LANE_L, 0, LANE_R - LANE_L, H);
-  ctx.fillStyle = '#e2d09a';                       // pebbles, so you can feel the squad marching
-  const span = 960;
-  for (let i = 0; i < 16; i++) {
-    const y = ((i * 60 + scroll) % span) - 20;
-    ctx.fillRect(LANE_L + 14 + ((i * 89) % 220), y, 14 + (i % 3) * 6, 5);
+// A soft glowing line, built from a few see-through strokes (cheaper than a blur on phones).
+function glowLine(c, x0, y0, x1, y1, color = '53,214,255', core = '#c9f6ff', width = 1) {
+  c.lineCap = 'round';
+  for (const [w, a] of [[18, 0.1], [11, 0.18], [6, 0.32]]) {
+    c.strokeStyle = `rgba(${color},${a})`; c.lineWidth = w * width;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
   }
-  for (let i = 0; i < 10; i++) {
-    const y = ((i * 122 + ((i * 37) % 50) + scroll) % 1220) - 60;
-    sprite('tree', TREE_X[i] + 22, y, 44);
-  }
+  c.strokeStyle = core; c.lineWidth = 3 * width;
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
 }
 
-function drawGate(gate, x, y, w, h, alpha, big) {
+// The sky and the bridge never change, so they are painted once and reused every frame.
+let skyLayer = null, bridgeLayer = null;
+function buildBackdrop() {
+  const k = scale * dpr;
+  const layer = () => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); return [c, x]; };
+
+  let [c, b] = layer();
+  let grad = b.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0c0a24'); grad.addColorStop(0.55, '#1d1650'); grad.addColorStop(1, '#3a1f66');
+  b.fillStyle = grad; b.fillRect(0, 0, W, H);
+  let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 110; i++) {
+    b.globalAlpha = 0.3 + rnd() * 0.7; b.fillStyle = '#ffffff';
+    b.beginPath(); b.arc(rnd() * W, rnd() * H, [0.8, 1, 1.4, 2][(rnd() * 4) | 0], 0, 6.29); b.fill();
+  }
+  b.globalAlpha = 1;
+  const py = 70 + safeT;                                   // a ringed planet in the corner
+  grad = b.createRadialGradient(12, py - 30, 8, 40, py, 96);
+  grad.addColorStop(0, '#ffb37a'); grad.addColorStop(0.6, '#e0567c'); grad.addColorStop(1, '#6b2a7a');
+  b.fillStyle = grad; b.beginPath(); b.arc(40, py, 92, 0, 6.29); b.fill();
+  b.save(); b.translate(40, py + 4); b.rotate(-0.31); b.globalAlpha = 0.7;
+  b.strokeStyle = '#ffd9a8'; b.lineWidth = 6; b.beginPath(); b.ellipse(0, 0, 140, 20, 0, 0, 6.29); b.stroke(); b.restore();
+  skyLayer = c;
+
+  [c, b] = layer();
+  const l0 = MID - halfW(0), r0 = MID + halfW(0), l1 = MID - halfW(H), r1 = MID + halfW(H);
+  grad = b.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, '#2a3160'); grad.addColorStop(1, '#525e94');
+  b.fillStyle = grad;                                      // the bridge's side faces
+  b.beginPath(); b.moveTo(l0 - 6, 0); b.lineTo(l1 - 14, H); b.lineTo(l1, H); b.lineTo(l0, 0); b.fill();
+  b.beginPath(); b.moveTo(r0 + 6, 0); b.lineTo(r1 + 14, H); b.lineTo(r1, H); b.lineTo(r0, 0); b.fill();
+  grad = b.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, '#4a5584'); grad.addColorStop(1, '#a9b6de');
+  b.fillStyle = grad;                                      // the deck
+  b.beginPath(); b.moveTo(l0, 0); b.lineTo(r0, 0); b.lineTo(r1, H); b.lineTo(l1, H); b.fill();
+  glowLine(b, l0, 0, l1, H); glowLine(b, r0, 0, r1, H);    // glowing rails
+  bridgeLayer = c;
+}
+
+const ROCKS = [[352, 44], [30, 32], [366, 28], [18, 52], [360, 40], [44, 20], [338, 22], [8, 36]];
+function drawGround(scroll) {
+  ctx.drawImage(skyLayer, 0, 0, W, H);
+  for (let i = 0; i < ROCKS.length; i++) {                 // asteroids drift past, slower than the deck
+    const y = ((i * 131 + ((i * 53) % 70) + scroll * 0.45) % (H + 160)) - 80;
+    sprite('rock', ROCKS[i][0], y, ROCKS[i][1] * (0.7 + (0.5 * y) / H));
+  }
+  ctx.drawImage(bridgeLayer, 0, 0, W, H);
+  const span = Math.ceil((H + 96) / 96) * 96;              // deck seams slide towards you
+  for (let i = 0; i * 96 < span; i++) {
+    const y = ((i * 96 + scroll) % span) - 10, hw = halfW(y) - 3, k = S(y);
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = '#39427a'; ctx.lineWidth = 1 + k * 1.6;
+    ctx.beginPath(); ctx.moveTo(MID - hw, y); ctx.lineTo(MID + hw, y); ctx.stroke();
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#d5defa'; ctx.lineWidth = k;
+    ctx.beginPath(); ctx.moveTo(MID - hw, y + 2 + k); ctx.lineTo(MID + hw, y + 2 + k); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawFarFade() {                                   // things appear out of the dark at the far end
+  const g2 = ctx.createLinearGradient(0, 0, 0, 150 + safeT);
+  g2.addColorStop(0, 'rgba(12,10,36,.95)'); g2.addColorStop(1, 'rgba(12,10,36,0)');
+  ctx.fillStyle = g2; ctx.fillRect(0, 0, W, 150 + safeT);
+}
+
+// A gate is a see-through energy panel held between two posts. u0 and u1 say how far
+// across the bridge it reaches, from -1 (left rail) to 1 (right rail).
+function drawGate(gate, u0, u1, y, h, alpha, big) {
   const st = GATE_STYLE[gate.kind];
-  const s = 1 + Math.min(gate.pulse, 0.25) * 0.6;
+  const k = S(y), hw = halfW(y), w = (u1 - u0) * hw, hh = h * k;
+  const pulse = 1 + Math.min(gate.pulse || 0, 0.25) * 0.6;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(x + w / 2, y); ctx.scale(s, s);
-  rrect(-w / 2, -h / 2, w, h, 12); ctx.fillStyle = st[0]; ctx.fill();
-  ctx.lineWidth = 4; ctx.strokeStyle = st[1]; ctx.stroke();
+  ctx.translate(MID + ((u0 + u1) / 2) * hw, y); ctx.scale(pulse, pulse);
+  ctx.fillStyle = st[2]; ctx.globalAlpha = alpha * 0.22;
+  rrect(-w / 2 - 5, -hh / 2 - 5, w + 10, hh + 10, 14 * k); ctx.fill();
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createLinearGradient(0, -hh / 2, 0, hh / 2);
+  grad.addColorStop(0, st[0]); grad.addColorStop(1, st[1]);
+  rrect(-w / 2, -hh / 2, w, hh, 10 * k); ctx.fillStyle = grad; ctx.fill();
+  ctx.lineWidth = 3 * k; ctx.strokeStyle = st[2]; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3.5 * k; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-w / 2 + 9 * k, -hh / 2 + 8 * k); ctx.lineTo(-w * 0.05, -hh / 2 + 8 * k); ctx.stroke();
+  ctx.fillStyle = '#e6ebf8';                                // posts
+  rrect(-w / 2 - 4 * k, -hh / 2 - 5 * k, 8 * k, hh + 10 * k, 4 * k); ctx.fill();
+  rrect(w / 2 - 4 * k, -hh / 2 - 5 * k, 8 * k, hh + 10 * k, 4 * k); ctx.fill();
+  if (gate.small) { text('+1', 0, 1, 22 * k, '#ffffff', 800, '#14275a'); ctx.restore(); return; }
   let top, bottom;
   if (gate.kind === 'add') [top, bottom] = ['+' + gate.val, 'SOLDIERS'];
   else if (gate.kind === 'mul') [top, bottom] = ['×' + gate.val, 'SOLDIERS'];
   else if (gate.kind === 'sub') [top, bottom] = ['−' + gate.val, 'SOLDIERS'];
   else [top, bottom] = POWER_LABEL[gate.type];
-  const size = gate.kind === 'power' ? (h < 70 ? 22 : 26) : big;
-  text(top, 0, -8, size, st[2]);
-  ctx.font = `700 13px ${FONT}`; ctx.fillStyle = st[2];
-  ctx.fillText(bottom, 0, h / 2 - 15);
-  const need = alpha === 1 ? gateNeed(gate) : 0;     // a little bar shows how close the number is to going up
+  const size = (gate.kind === 'power' ? (h < 70 ? 21 : 25) : big) * k;
+  text(top, 0, -8 * k, size, st[3], 800, st[3] === '#ffffff' ? '#14275a' : null);
+  ctx.font = `700 ${12 * k}px ${FONT}`; ctx.fillStyle = st[3];
+  ctx.fillText(bottom, 0, hh / 2 - 15 * k);
+  const need = alpha === 1 ? gateNeed(gate) : 0;            // a little bar shows how close the number is to going up
   if (need && (gate.charge > 0 || gate.bumps)) {
-    rrect(-w / 2 + 10, h / 2 - 9, w - 20, 5, 2.5); ctx.fillStyle = 'rgba(11,26,68,.55)'; ctx.fill();
-    rrect(-w / 2 + 10, h / 2 - 9, Math.max(5, (w - 20) * Math.min(1, gate.charge / need)), 5, 2.5); ctx.fillStyle = '#ffc933'; ctx.fill();
+    rrect(-w / 2 + 12 * k, hh / 2 - 9 * k, w - 24 * k, 5 * k, 2.5 * k); ctx.fillStyle = 'rgba(11,26,68,.55)'; ctx.fill();
+    rrect(-w / 2 + 12 * k, hh / 2 - 9 * k, Math.max(5 * k, (w - 24 * k) * Math.min(1, gate.charge / need)), 5 * k, 2.5 * k); ctx.fillStyle = '#ffc933'; ctx.fill();
   }
   ctx.restore();
 }
 
+const U = (x) => (x - MID) / LANE_HALF;
+const MINI_GATE = { kind: 'add', small: true };
 function drawThings() {
   for (const th of g.things) {
     if (th.kind === 'pair') {
       const a = th.used ? Math.max(0, 1 - th.fade / 0.35) : 1;
       const big = th.h < 70 ? 34 : 42;
-      drawGate(th.left, LANE_L + 2, th.y, 124, th.h, th.used === 'R' ? a * 0.4 : a, big);
-      drawGate(th.right, MID + 3, th.y, 124, th.h, th.used === 'L' ? a * 0.4 : a, big);
+      drawGate(th.left, -0.97, -0.03, th.y, th.h, th.used === 'R' ? a * 0.4 : a, big);
+      drawGate(th.right, 0.03, 0.97, th.y, th.h, th.used === 'L' ? a * 0.4 : a, big);
     } else if (th.kind === 'mini') {
-      ctx.save();
-      ctx.globalAlpha = th.used ? Math.max(0, 1 - th.fade / 0.35) * (th.got ? 1 : 0.4) : 1;
-      rrect(th.x0, th.y - 17, 60, 34, 8); ctx.fillStyle = GATE_STYLE.add[0]; ctx.fill();
-      ctx.lineWidth = 3; ctx.strokeStyle = GATE_STYLE.add[1]; ctx.stroke();
-      text('+1', th.x0 + 30, th.y + 1, 22, '#ffffff');
-      ctx.restore();
+      const a = th.used ? Math.max(0, 1 - th.fade / 0.35) * (th.got ? 1 : 0.4) : 1;
+      drawGate(MINI_GATE, U(th.x0), U(th.x1), th.y, th.h, a, 22);
     } else if (th.kind === 'fence') {
-      rrect(th.x, th.y - th.len, 8, th.len, 4); ctx.fillStyle = '#8f99b0'; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = '#6d7790'; ctx.stroke();
+      glowLine(ctx, PX(th.x + 4, th.y), th.y, PX(th.x + 4, th.y - th.len), th.y - th.len, '53,214,255', '#c9f6ff', 0.6);
     } else if (th.kind === 'crates') {
-      const cw = (th.x1 - th.x0) / 3;
-      for (let i = 0; i < 3; i++) sprite('crate', th.x0 + cw * (i + 0.5), th.y, cw - 1, 1);
-      if (th.hit) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(th.x0, th.y - 21, th.x1 - th.x0, 42); }
-      text(String(Math.ceil(th.hp)), (th.x0 + th.x1) / 2, th.y + 1, 32, '#ffffff', 800, '#14275a');
+      const k = S(th.y), x0 = PX(th.x0, th.y), x1 = PX(th.x1, th.y), cw = (x1 - x0) / 3;
+      for (let i = 0; i < 3; i++) sprite('crate', x0 + cw * (i + 0.5), th.y, cw - 1, 1);
+      if (th.hit) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x0, th.y - cw / 2, x1 - x0, cw); }
+      text(String(Math.ceil(th.hp)), (x0 + x1) / 2, th.y + 1, 32 * k, '#ffffff', 800, '#14275a');
     }
   }
 }
@@ -466,12 +541,13 @@ function drawThings() {
 function drawEnemies() {
   for (const e of g.enemies) {
     const squish = 1 + Math.sin(g.t * 7 + e.phase) * 0.06;
+    const k = S(e.y), x = PX(e.x, e.y);
     if (e.flash > 0) ctx.globalAlpha = 0.8;
-    sprite(e.spec.sprite, e.x, e.y, e.w, squish);
+    sprite(e.spec.sprite, x, e.y, e.w * k, squish);
     ctx.globalAlpha = 1;
     if (e.type === 'brute') {
-      rrect(e.x - 26, e.y - 44, 52, 7, 3.5); ctx.fillStyle = '#14275a'; ctx.fill();
-      rrect(e.x - 26, e.y - 44, Math.max(7, 52 * (e.hp / e.maxHp)), 7, 3.5); ctx.fillStyle = '#ff5a6e'; ctx.fill();
+      rrect(x - 26 * k, e.y - 44 * k, 52 * k, 7, 3.5); ctx.fillStyle = '#14275a'; ctx.fill();
+      rrect(x - 26 * k, e.y - 44 * k, Math.max(7, 52 * k * (e.hp / e.maxHp)), 7, 3.5); ctx.fillStyle = '#ff5a6e'; ctx.fill();
     }
   }
 }
@@ -479,24 +555,24 @@ function drawEnemies() {
 function drawBossBar() {
   const e = g.boss;
   if (!e || e.dead) return;
-  const by = Math.max(66 + safeT, e.y - 108);
-  rrect(e.x - 82, by, 164, 34, 12); ctx.fillStyle = '#14275a'; ctx.fill();
-  text('KING GLOOP', e.x, by + 11, 13, '#ffffff');
-  rrect(e.x - 72, by + 21, 144, 8, 4); ctx.fillStyle = '#2c4aa0'; ctx.fill();
-  rrect(e.x - 72, by + 21, Math.max(8, 144 * (e.hp / e.maxHp)), 8, 4); ctx.fillStyle = '#ff5a6e'; ctx.fill();
+  const x = PX(e.x, e.y), by = Math.max(66 + safeT, e.y - 108 * S(e.y));
+  rrect(x - 82, by, 164, 34, 12); ctx.fillStyle = '#14275a'; ctx.fill();
+  text('KING GLOOP', x, by + 11, 13, '#ffffff');
+  rrect(x - 72, by + 21, 144, 8, 4); ctx.fillStyle = '#2c4aa0'; ctx.fill();
+  rrect(x - 72, by + 21, Math.max(8, 144 * (e.hp / e.maxHp)), 8, 4); ctx.fillStyle = '#ff5a6e'; ctx.fill();
 }
 
 function drawSquad() {
-  const f = formation(g.n), sy = squadY();
+  const f = formation(g.n), sy = squadY(), k = S(sy), cx = PX(g.x, sy);
   const name = g.rocket ? 'soldierRocket' : g.multi ? 'soldierDouble' : g.fast ? 'soldierFast' : 'soldier';
   const bob = reduceMotion.matches ? 0 : 1.5;
   for (let i = 0; i < f.pts.length; i++) {
     const p = f.pts[i];
-    sprite(name, g.x + p.x, sy + p.y + Math.sin(g.t * 9 + i * 1.7) * bob, f.w);
+    sprite(name, cx + p.x * k, sy + p.y * k + Math.sin(g.t * 9 + i * 1.7) * bob, f.w * k);
   }
   if (g.n > 1) {                                    // head-count badge
-    const s = 1 + g.badgePop * 1.2, by = sy - f.ry - 24;
-    ctx.save(); ctx.translate(g.x, by); ctx.scale(s, s);
+    const s = 1 + g.badgePop * 1.2, by = sy - f.ry * k - 24;
+    ctx.save(); ctx.translate(cx, by); ctx.scale(s, s);
     const bw = g.n > 99 ? 78 : 66;
     rrect(-bw / 2, -16, bw, 32, 16); ctx.fillStyle = '#14275a'; ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
@@ -508,18 +584,32 @@ function drawSquad() {
   }
 }
 
+function drawBullets() {
+  for (const b of g.bullets) {
+    const k = S(b.y) * (g.rocket ? 1.5 : 1), x = PX(b.x, b.y);
+    const glow = g.rocket ? 'rgba(255,138,60,.35)' : 'rgba(53,214,255,.35)';
+    ctx.fillStyle = glow; rrect(x - 6 * k, b.y - 3 * k, 12 * k, 28 * k, 6 * k); ctx.fill();
+    ctx.fillStyle = g.rocket ? '#ff8a3c' : '#35d6ff'; rrect(x - 3.5 * k, b.y, 7 * k, 22 * k, 3.5 * k); ctx.fill();
+    ctx.fillStyle = '#eafcff'; rrect(x - 1.5 * k, b.y + 3 * k, 3 * k, 16 * k, 1.5 * k); ctx.fill();
+    if (g.multi) { ctx.fillStyle = g.rocket ? '#ff8a3c' : '#35d6ff'; rrect(x - 3.5 * k - 18 * k, b.y, 7 * k, 22 * k, 3.5 * k); ctx.fill(); }
+  }
+}
+
+// The base at the bottom of the screen: a station bulkhead with a glowing edge.
 function drawWall(hearts, maxHearts) {
   const wy = wallTop();
-  ctx.fillStyle = '#8f99b0'; ctx.fillRect(0, wy + 16, W, H - wy);
-  ctx.fillStyle = '#aab3c8';
-  const bw = (W - 14 * 7) / 8;
-  for (let i = 0; i < 8; i++) { rrect(i * (bw + 14), wy, bw, 26, 4); ctx.fill(); }
-  ctx.fillRect(0, wy + 22, W, 10);
+  for (let x = 20; x < W; x += 58) { rrect(x, wy - 14, 32, 18, 6); ctx.fillStyle = '#dfe5f5'; ctx.fill(); }
+  ctx.fillStyle = '#8f9dd0';
+  ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(W, wy); ctx.lineTo(W - 8, wy + 20); ctx.lineTo(8, wy + 20); ctx.fill();
+  const grad = ctx.createLinearGradient(0, wy + 18, 0, H);
+  grad.addColorStop(0, '#6c7ab0'); grad.addColorStop(1, '#333c6a');
+  ctx.fillStyle = grad; ctx.fillRect(0, wy + 18, W, H - wy);
+  glowLine(ctx, 0, wy + 18, W, wy + 18);
   if (maxHearts) {
     const total = 62 + maxHearts * 36;
     let x = MID - total / 2;
-    ctx.font = `800 18px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#14275a';
-    ctx.fillText('W A L L', x, wy + 60);
+    ctx.font = `800 18px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff';
+    ctx.fillText('B A S E', x, wy + 60);
     x += 80;
     for (let i = 0; i < maxHearts; i++) sprite(i < hearts ? 'heart' : 'heartEmpty', x + i * 36, wy + 59, 30);
   }
@@ -530,32 +620,28 @@ function drawPlay() {
   if (g.shake > 0) ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
   drawGround(g.scroll);
   drawEnemies();
-  for (const b of g.bullets) {                      // bullets
-    const big = g.rocket ? 1.5 : 1;
-    ctx.fillStyle = '#fff3c2'; rrect(b.x - 5 * big, b.y - 2, 10 * big, 20 * big, 5 * big); ctx.fill();
-    ctx.fillStyle = g.rocket ? '#ff8a3c' : '#ffc933'; rrect(b.x - 3 * big, b.y, 6 * big, 16 * big, 3 * big); ctx.fill();
-    if (g.multi) { ctx.fillStyle = '#ffc933'; rrect(b.x - 3 * big - 20, b.y, 6 * big, 16 * big, 3 * big); ctx.fill(); }
-  }
+  drawBullets();
   drawThings();                                     // gates sit above bullets so their numbers stay readable
+  drawFarFade();
   drawSquad();
   drawBossBar();
-  for (const b of g.bits) { ctx.globalAlpha = Math.min(1, b.life * 4); ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.29); ctx.fill(); }
+  for (const b of g.bits) { ctx.globalAlpha = Math.min(1, b.life * 4); ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(PX(b.x, b.y), b.y, b.r, 0, 6.29); ctx.fill(); }
   ctx.globalAlpha = 1;
   drawWall(g.hearts, g.maxHearts);
-  for (const t of g.texts) { ctx.globalAlpha = Math.min(1, (0.8 - t.t) * 4); text(t.str, t.x, t.y, t.size, t.color, 800, '#14275a'); }
+  for (const t of g.texts) { ctx.globalAlpha = Math.min(1, (0.8 - t.t) * 4); text(t.str, PX(t.x, t.y), t.y, t.size, t.color, 800, '#14275a'); }
   ctx.globalAlpha = 1;
   ctx.restore();
 }
 
 // The picture behind the title screen: a little wedge of soldiers facing a row of Gloops.
 function drawMenu(time) {
-  drawGround(0);
-  const top = 246 + safeT;
+  drawGround(time * 20);
+  const top = 262 + safeT;
   [[95, 0], [145, 0], [195, 0], [245, 0], [295, 0], [120, 38], [170, 38], [220, 38], [270, 38]].forEach(([x, y], i) =>
-    sprite('gloop', x, top + y + 19, 40, 1 + Math.sin(time * 4 + i) * 0.06));
-  const base = Math.min(H - 430, top + 150);
+    sprite('gloop', PX(x, top + y), top + y, 40 * S(top + y), 1 + Math.sin(time * 4 + i) * 0.06));
+  const base = Math.min(H - 420, top + 150);
   [[195, 0], [170, 36], [220, 36], [145, 72], [195, 72], [245, 72], [120, 108], [170, 108], [220, 108], [270, 108]].forEach(([x, y]) =>
-    sprite('soldier', x, base + y + 25, 40));
+    sprite('soldier', PX(x, base + y), base + y, 40 * S(base + y)));
 }
 
 // ---------------------------------------------------------------- screens
@@ -715,6 +801,7 @@ function frame(now) {
     if (coins !== lastCoins) { lastCoins = coins; $('hud-coins').textContent = fmt(coins); }
   } else {
     drawMenu(now / 1000);
+    drawFarFade();
     drawWall(0, 0);
   }
 }

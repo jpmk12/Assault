@@ -2,7 +2,10 @@
 
 A one-finger squad shooter for kids. You start as a single soldier, steer through
 gates to grow your squad and power up its gun, and stop the Gloops before they
-reach your wall. Every level ends with a boss.
+reach your base. Every level ends with a boss.
+
+It is set on a glowing bridge in space, drawn at an angle so things grow as they
+come towards you.
 
 ## Play it
 
@@ -22,7 +25,7 @@ On an iPhone, open the hosted address in Safari, tap Share, then
   gates take soldiers away. Shooting a gate before you reach it raises its number: +3 becomes +4, ×2 becomes ×3.
 - A side lane of stacked +1 gates and crate barricades with a prize behind them
   appear from level 2 and 3.
-- The wall has 3 hearts. A Gloop that reaches it costs one.
+- The base has 3 hearts. A Gloop that reaches it costs one.
 - Clearing a level for the first time lets you pick a permanent reward. Coins buy
   more in Upgrades.
 
