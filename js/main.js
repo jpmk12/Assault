@@ -29,8 +29,8 @@ const POWER_LABEL = { faster: ['FASTER', 'FIRE RATE'], double: ['DOUBLE', 'SHOT'
 
 const UPGRADES = {
   fire: { name: 'Fire rate', max: 10, text: (lv) => `Shoots ${lv * 10}% faster` },
-  start: { name: 'Starting squad', max: 10, text: (lv) => `Start with ${1 + lv} soldier${lv ? 's' : ''}` },
-  wall: { name: 'Wall hearts', max: 3, text: (lv) => `${3 + lv} hearts` },
+  start: { name: 'Starting crew', max: 10, text: (lv) => `Start with ${1 + lv} astronaut${lv ? 's' : ''}` },
+  wall: { name: 'Base hearts', max: 3, text: (lv) => `${3 + lv} hearts` },
 };
 const upgradeCost = (lv) => Math.round((80 * (lv + 1) * Math.pow(1.35, lv)) / 10) * 10;
 
@@ -500,9 +500,9 @@ function drawGate(gate, u0, u1, y, h, alpha, big) {
   rrect(w / 2 - 4 * k, -hh / 2 - 5 * k, 8 * k, hh + 10 * k, 4 * k); ctx.fill();
   if (gate.small) { text('+1', 0, 1, 22 * k, '#ffffff', 800, '#14275a'); ctx.restore(); return; }
   let top, bottom;
-  if (gate.kind === 'add') [top, bottom] = ['+' + gate.val, 'SOLDIERS'];
-  else if (gate.kind === 'mul') [top, bottom] = ['×' + gate.val, 'SOLDIERS'];
-  else if (gate.kind === 'sub') [top, bottom] = ['−' + gate.val, 'SOLDIERS'];
+  if (gate.kind === 'add') [top, bottom] = ['+' + gate.val, 'CREW'];
+  else if (gate.kind === 'mul') [top, bottom] = ['×' + gate.val, 'CREW'];
+  else if (gate.kind === 'sub') [top, bottom] = ['−' + gate.val, 'CREW'];
   else [top, bottom] = POWER_LABEL[gate.type];
   const size = (gate.kind === 'power' ? (h < 70 ? 21 : 25) : big) * k;
   text(top, 0, -8 * k, size, st[3], 800, st[3] === '#ffffff' ? '#14275a' : null);
@@ -547,19 +547,28 @@ function drawEnemies() {
     sprite(e.spec.sprite, x, e.y, e.w * k, squish);
     ctx.globalAlpha = 1;
     if (e.type === 'brute') {
-      rrect(x - 26 * k, e.y - 44 * k, 52 * k, 7, 3.5); ctx.fillStyle = '#14275a'; ctx.fill();
+      rrect(x - 26 * k, e.y - 44 * k, 52 * k, 7, 3.5); ctx.fillStyle = '#0c0a24'; ctx.fill();
       rrect(x - 26 * k, e.y - 44 * k, Math.max(7, 52 * k * (e.hp / e.maxHp)), 7, 3.5); ctx.fillStyle = '#ff5a6e'; ctx.fill();
     }
   }
+}
+
+// A dark glassy plate with a glowing edge, shared by the crew badge and the boss bar.
+function plate(x, y, w, h, r) {
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, '#2e3478'); grad.addColorStop(1, '#171a48');
+  rrect(x - 2, y - 2, w + 4, h + 4, r + 2); ctx.fillStyle = 'rgba(53,214,255,.3)'; ctx.fill();
+  rrect(x, y, w, h, r); ctx.fillStyle = grad; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#8fd0ff'; ctx.stroke();
 }
 
 function drawBossBar() {
   const e = g.boss;
   if (!e || e.dead) return;
   const x = PX(e.x, e.y), by = Math.max(66 + safeT, e.y - 108 * S(e.y));
-  rrect(x - 82, by, 164, 34, 12); ctx.fillStyle = '#14275a'; ctx.fill();
+  plate(x - 82, by, 164, 34, 12);
   text('KING GLOOP', x, by + 11, 13, '#ffffff');
-  rrect(x - 72, by + 21, 144, 8, 4); ctx.fillStyle = '#2c4aa0'; ctx.fill();
+  rrect(x - 72, by + 21, 144, 8, 4); ctx.fillStyle = '#0c0a24'; ctx.fill();
   rrect(x - 72, by + 21, Math.max(8, 144 * (e.hp / e.maxHp)), 8, 4); ctx.fillStyle = '#ff5a6e'; ctx.fill();
 }
 
@@ -575,8 +584,7 @@ function drawSquad() {
     const s = 1 + g.badgePop * 1.2, by = sy - f.ry * k - 24;
     ctx.save(); ctx.translate(cx, by); ctx.scale(s, s);
     const bw = g.n > 99 ? 78 : 66;
-    rrect(-bw / 2, -16, bw, 32, 16); ctx.fillStyle = '#14275a'; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    plate(-bw / 2, -16, bw, 32, 16);
     ctx.fillStyle = '#9cc3ff';
     ctx.beginPath(); ctx.arc(-bw / 2 + 18, -4, 4.5, 0, 6.29); ctx.fill();
     ctx.beginPath(); ctx.arc(-bw / 2 + 18, 10, 7.5, Math.PI, 0); ctx.fill();
@@ -655,12 +663,12 @@ function goHome() {
   $('hud').hidden = true; $('hint').hidden = true;
   $('title-coins').textContent = fmt(save.coins);
   $('title-level').textContent = 'LEVEL ' + save.level;
-  $('title-best').textContent = save.level > 1 ? `Best: Level ${save.level - 1} cleared` : 'Tip: blue gates add soldiers';
+  $('title-best').textContent = save.level > 1 ? `Best: Level ${save.level - 1} cleared` : 'Tip: blue gates add crew';
   $('btn-sound').setAttribute('aria-pressed', String(save.sound));
   showScreen('title');
 }
 
-const STAR = (on) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="60" height="60"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3 1.2-6.9-5-4.9 6.9-1z" fill="${on ? '#ffc933' : '#2c4aa0'}" stroke="${on ? '#d99a00' : '#5d78c4'}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const STAR = (on) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="60" height="60"><defs><linearGradient id="star-on" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b8"/><stop offset=".5" stop-color="#ffc933"/><stop offset="1" stop-color="#f0a01c"/></linearGradient></defs><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3 1.2-6.9-5-4.9 6.9-1z" fill="${on ? 'url(#star-on)' : '#2a2f6e'}" stroke="${on ? '#c98a00' : '#6f84e6'}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 let pendingReward = null;
 
 function finishLevel() {

@@ -1,7 +1,7 @@
 {
   "name": "Assault",
   "short_name": "Assault",
-  "description": "Grow your squad. Hold the base!",
+  "description": "Grow your crew. Hold the base!",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
